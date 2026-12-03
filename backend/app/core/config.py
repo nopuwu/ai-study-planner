@@ -1,4 +1,5 @@
 from pathlib import Path
+from decimal import Decimal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
     ai_model: str = "gpt-4.1-mini"
     ai_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
     ai_max_retries: int = Field(default=2, ge=0, le=5)
+    ai_input_price_usd_per_1m: Decimal | None = None
+    ai_output_price_usd_per_1m: Decimal | None = None
 
     model_config = SettingsConfigDict(
         env_file=(BASE_DIR / ".env", ".env"),
