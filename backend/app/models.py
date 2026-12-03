@@ -1,11 +1,13 @@
 from typing import Optional
 from datetime import datetime, date, time
+from decimal import Decimal
 from sqlalchemy import ForeignKey, String, Text, Integer, Float, Boolean, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.database import Base
+
 
 class User(Base):
     __tablename__ = "users"
@@ -75,7 +77,7 @@ class AiGeneration(Base):
     input_snapshot: Mapped[dict] = mapped_column(JSONB)
     tokens_in: Mapped[Optional[int]] = mapped_column(Integer)
     tokens_out: Mapped[Optional[int]] = mapped_column(Integer)
-    cost_estimate: Mapped[Optional[float]] = mapped_column(Numeric(10, 6))
+    cost_estimate: Mapped[Optional[Decimal]] = mapped_column(Numeric(10, 6))
     error_message: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[Optional[datetime]] = mapped_column()
