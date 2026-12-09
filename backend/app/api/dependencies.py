@@ -7,6 +7,7 @@ from jose import jwt, JWTError
 from app.database import AsyncSessionLocal
 from app.models import User
 from app.core.security import SECRET_KEY, ALGORITHM
+from app.services.ai_client import AIClient
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
@@ -15,6 +16,17 @@ async def get_db():
     """Dostarcza sesję bazy danych jako zależność FastAPI."""
     async with AsyncSessionLocal() as session:
         yield session
+
+
+def get_ai_client() -> AIClient:
+    """Dostarcza klienta AI skonfigurowanego dla aplikacji."""
+    try:
+        return AIClient.from_settings()
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Usługa generowania AI nie jest poprawnie skonfigurowana.",
+        ) from None
 
 
 async def get_current_user(

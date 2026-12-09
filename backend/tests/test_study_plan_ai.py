@@ -33,6 +33,7 @@ class FakeAsyncSession:
         self.commit_count = 0
         self.flush_count = 0
         self._id_counters = {}
+        self.executed_statements = []
 
     def add(self, instance):
         self.records.append(instance)
@@ -48,6 +49,9 @@ class FakeAsyncSession:
         self.flush_count += 1
         for instance in self.records:
             self._assign_id(instance)
+
+    async def execute(self, statement):
+        self.executed_statements.append(statement)
 
     async def commit(self):
         self.commit_count += 1
@@ -388,6 +392,7 @@ class TestGenerateStudyPlanPersistence(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(generations[0].status, "success")
 
         self.assertEqual(len(plans), 1)
+        self.assertEqual(len(session.executed_statements), 1)
         self.assertEqual(study_plan.id, plans[0].id)
         self.assertEqual(study_plan.generation_id, generation_id)
         self.assertEqual(study_plan.user_id, 7)
@@ -440,6 +445,7 @@ class TestGenerateStudyPlanPersistence(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(plans, [])
         self.assertEqual(saved_tasks, [])
+        self.assertEqual(session.executed_statements, [])
 
 
 if __name__ == "__main__":
