@@ -86,3 +86,41 @@ export interface StudyAvailabilityUpdate {
   start_time?: string;
   end_time?: string;
 }
+
+export type TaskStatus = 'planned' | 'completed' | 'skipped';
+
+export interface StudyPlanTask {
+  id: number;
+  user_id: number;
+  subject_id: number;
+  plan_id: number | null;
+  material_id: number | null;
+  title: string;
+  scheduled_date: string; // "YYYY-MM-DD"
+  duration_min: number;
+  status: TaskStatus | string;
+  completed_at: string | null;
+}
+
+export interface StudyPlan {
+  id: number;
+  user_id: number;
+  generation_id: number | null;
+  period_start: string;
+  period_end: string;
+  explanation: string | null;
+  status: string;
+  tasks: StudyPlanTask[];
+}
+
+export interface StudyPlanGenerateRequest {
+  exam_ids?: number[];
+  period_start?: string;
+  period_end?: string;
+  notes?: string;
+  timezone_name?: string;
+}
+
+export interface TaskStatusUpdate {
+  status: TaskStatus;
+}

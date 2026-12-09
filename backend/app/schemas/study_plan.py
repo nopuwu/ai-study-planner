@@ -1,7 +1,7 @@
 """Schematy Pydantic dla kontekstu promptu i walidacji odpowiedzi planu nauki."""
 
 from datetime import date, datetime, time, timezone
-from typing import Optional
+from typing import Literal, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
@@ -168,6 +168,12 @@ class StudyPlanResponse(BaseModel):
     explanation: str | None
     status: str
     tasks: list[StudyPlanTaskResponse] = Field(default_factory=list)
+
+
+class TaskStatusUpdate(BaseModel):
+    """Aktualizacja statusu pojedynczego zadania w planie nauki."""
+
+    status: Literal["planned", "completed", "skipped"]
 
 
 class StudyPlanPromptContext(BaseModel):

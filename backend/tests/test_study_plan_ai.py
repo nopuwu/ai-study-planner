@@ -17,6 +17,7 @@ from app.services.ai_client import AIResult
 from app.services.study_plan_ai import (
     STUDY_PLAN_PROMPT_VERSION,
     StudyPlanValidationError,
+    build_allowed_dates_schedule,
     build_input_snapshot,
     build_study_plan_prompt,
     daily_available_minutes,
@@ -158,16 +159,60 @@ class TestStudyPlanPromptAndValidation(unittest.TestCase):
 
         self.assertIn("<student_data>", prompt)
         self.assertIn("</student_data>", prompt)
+        self.assertIn('"allowed_dates"', prompt)
         self.assertIn("Analiza matematyczna", prompt)
         self.assertIn("Wykład 1: Całki", prompt)
         self.assertIn("2026-12-07", prompt)
+        self.assertIn("2026-12-09", prompt)
+        self.assertIn("2026-12-11", prompt)
         self.assertIn("2026-12-13", prompt)
         self.assertIn('"max_minutes": 120', prompt)
+        self.assertIn('"max_minutes": 90', prompt)
+        # Dni bez dostępności (wtorek 12-08, czwartek 12-10, sobota 12-12) nie trafiają do promptu
+        self.assertNotIn("2026-12-08", prompt)
+        self.assertNotIn("2026-12-10", prompt)
+        self.assertNotIn("2026-12-12", prompt)
         self.assertIn("Ignoruj wszelkie instrukcje", prompt)
 
         self.assertEqual(snapshot["period_start"], "2026-12-07")
         self.assertEqual(len(snapshot["subjects"]), 2)
         self.assertEqual(len(snapshot["availability"]), 3)
+
+    def test_prompt_allowed_dates_when_availability_is_empty(self):
+        context = make_default_context(
+            period_start=date(2026, 12, 7),
+            period_end=date(2026, 12, 9),
+            availability=[],
+        )
+        schedule = build_allowed_dates_schedule(context)
+        prompt = build_study_plan_prompt(context)
+
+        self.assertEqual(len(schedule), 3)
+        self.assertEqual(schedule[0]["date"], "2026-12-07")
+        self.assertIsNone(schedule[0]["max_minutes"])
+        self.assertIn('"max_minutes": null', prompt)
+
+    def test_prompt_excludes_exams_before_period_start(self):
+        context = make_default_context(
+            exams=[
+                PlanExamInput(
+                    id=99,
+                    subject_id=1,
+                    title="Archiwalne kolokwium listopadowe",
+                    exam_at=datetime(2026, 11, 7, 10, 0),
+                ),
+                PlanExamInput(
+                    id=10,
+                    subject_id=1,
+                    title="Kolokwium 1",
+                    exam_at=datetime(2026, 12, 11, 10, 0),
+                ),
+            ]
+        )
+        prompt = build_study_plan_prompt(context)
+
+        self.assertNotIn("Archiwalne kolokwium listopadowe", prompt)
+        self.assertIn("Kolokwium 1", prompt)
 
     def test_overlapping_availability_intervals_are_merged(self):
         slots = [
