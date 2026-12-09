@@ -13,6 +13,10 @@ import type {
   StudyAvailability,
   StudyAvailabilityCreate,
   StudyAvailabilityUpdate,
+  StudyPlan,
+  StudyPlanGenerateRequest,
+  StudyPlanTask,
+  TaskStatus,
 } from './types';
 
 // Użytkownik
@@ -125,5 +129,28 @@ export function updateAvailability(
 export function deleteAvailability(id: number): Promise<void> {
   return apiFetch<void>(`/availability/${id}`, {
     method: 'DELETE',
+  });
+}
+
+// Plany nauki i zadania
+export function getPlans(): Promise<StudyPlan[]> {
+  return apiFetch<StudyPlan[]>('/plans');
+}
+
+export function getPlan(planId: number): Promise<StudyPlan> {
+  return apiFetch<StudyPlan>(`/plans/${planId}`);
+}
+
+export function generatePlan(data: StudyPlanGenerateRequest = {}): Promise<StudyPlan> {
+  return apiFetch<StudyPlan>('/plans/generate', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function updateTaskStatus(taskId: number, status: TaskStatus): Promise<StudyPlanTask> {
+  return apiFetch<StudyPlanTask>(`/tasks/${taskId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
   });
 }

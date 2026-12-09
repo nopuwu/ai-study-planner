@@ -8,6 +8,7 @@ from app.api.materials import router as materials_router
 from app.api.exams import router as exams_router
 from app.api.availability import router as availability_router
 from app.api.plans import router as plans_router
+from app.api.tasks import router as tasks_router
 
 app = FastAPI(
     title=settings.project_name,
@@ -34,3 +35,4 @@ app.include_router(materials_router, prefix="/api")
 app.include_router(exams_router, prefix="/api")
 app.include_router(availability_router, prefix="/api")
 app.include_router(plans_router, prefix="/api")
+app.include_router(tasks_router, prefix="/api")

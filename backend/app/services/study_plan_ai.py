@@ -1,7 +1,7 @@
 """Budowanie promptu, walidacja odpowiedzi JSON oraz zapis planu nauki."""
 
 from collections import defaultdict
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal
 import json
 import re
@@ -21,7 +21,7 @@ from app.schemas.study_plan import (
 from app.services.ai_client import AIClient
 from app.services.ai_generation import generate_validated_and_record
 
-STUDY_PLAN_PROMPT_VERSION = "study_plan_v1"
+STUDY_PLAN_PROMPT_VERSION = "study_plan_v2"
 
 _MARKDOWN_FENCE_RE = re.compile(
     r"^```(?:json)?\s*\n?(.*?)\n?```$",
@@ -83,6 +83,48 @@ def daily_available_minutes(availability: list[PlanAvailabilityInput]) -> dict[i
     return minutes_by_weekday
 
 
+def build_allowed_dates_schedule(context: StudyPlanPromptContext) -> list[dict[str, Any]]:
+    """Buduje listę dozwolonych dat w okresie [period_start, period_end] wraz z limitem minut."""
+    has_availability = bool(context.availability)
+    merged_availability = (
+        merge_availability_intervals(context.availability) if has_availability else {}
+    )
+    available_minutes = (
+        daily_available_minutes(context.availability) if has_availability else {}
+    )
+
+    allowed_dates: list[dict[str, Any]] = []
+    current_date = context.period_start
+    while current_date <= context.period_end:
+        weekday = current_date.weekday()
+        if has_availability:
+            max_minutes = available_minutes.get(weekday, 0)
+            if max_minutes > 0:
+                allowed_dates.append(
+                    {
+                        "date": current_date.isoformat(),
+                        "weekday_name": _WEEKDAY_NAMES[weekday],
+                        "slots": [
+                            f"{start.strftime('%H:%M')}-{end.strftime('%H:%M')}"
+                            for start, end in merged_availability[weekday]
+                        ],
+                        "max_minutes": max_minutes,
+                    }
+                )
+        else:
+            allowed_dates.append(
+                {
+                    "date": current_date.isoformat(),
+                    "weekday_name": _WEEKDAY_NAMES[weekday],
+                    "slots": [],
+                    "max_minutes": None,
+                }
+            )
+        current_date += timedelta(days=1)
+
+    return allowed_dates
+
+
 def _subject_max_exam_dates(context: StudyPlanPromptContext) -> dict[int, date]:
     max_dates: dict[int, date] = {}
     for exam in context.exams:
@@ -102,21 +144,22 @@ def build_input_snapshot(context: StudyPlanPromptContext) -> dict[str, Any]:
 
 def build_study_plan_prompt(context: StudyPlanPromptContext) -> str:
     """Buduje prompt nakazujący zwrot planu nauki wyłącznie w ustalonym formacie JSON."""
-    merged_availability = merge_availability_intervals(context.availability)
-    available_minutes = daily_available_minutes(context.availability)
+    allowed_dates = build_allowed_dates_schedule(context)
 
-    availability_payload = [
-        {
-            "weekday": weekday,
-            "weekday_name": _WEEKDAY_NAMES[weekday],
-            "slots": [
-                f"{start.strftime('%H:%M')}-{end.strftime('%H:%M')}"
-                for start, end in merged_availability[weekday]
-            ],
-            "max_minutes": available_minutes[weekday],
-        }
-        for weekday in sorted(merged_availability)
-    ]
+    active_exams = []
+    for exam in context.exams:
+        exam_date = exam_at_to_date(exam.exam_at, context.timezone_name)
+        if exam_date < context.period_start:
+            continue
+        active_exams.append(
+            {
+                "id": exam.id,
+                "subject_id": exam.subject_id,
+                "title": exam.title,
+                "exam_at": exam.exam_at.isoformat(),
+                "exam_date": exam_date.isoformat(),
+            }
+        )
 
     student_data = {
         "period_start": context.period_start.isoformat(),
@@ -130,16 +173,7 @@ def build_study_plan_prompt(context: StudyPlanPromptContext) -> str:
             }
             for s in context.subjects
         ],
-        "exams": [
-            {
-                "id": e.id,
-                "subject_id": e.subject_id,
-                "title": e.title,
-                "exam_at": e.exam_at.isoformat(),
-                "exam_date": exam_at_to_date(e.exam_at, context.timezone_name).isoformat(),
-            }
-            for e in context.exams
-        ],
+        "exams": active_exams,
         "materials": [
             {
                 "id": m.id,
@@ -150,17 +184,20 @@ def build_study_plan_prompt(context: StudyPlanPromptContext) -> str:
             }
             for m in context.materials
         ],
-        "daily_availability": availability_payload,
+        "allowed_dates": allowed_dates,
         "notes": context.notes,
     }
 
     serialized_data = json.dumps(student_data, ensure_ascii=False, indent=2)
 
     availability_rule = (
-        "- Ponieważ podano `daily_availability`, planuj zadania wyłącznie w dniach tygodnia obecnych na tej liście "
-        "i pilnuj, aby suma `duration_min` wszystkich zadań w jednym dniu nie przekraczała `max_minutes`."
-        if availability_payload
-        else "- Brak zdefiniowanej dostępności tygodniowej — rozłóż zadania równomiernie w przedziale [period_start, period_end]."
+        "- Każde zadanie MUSI mieć `scheduled_date` równe jednej z wartości `date` na liście `allowed_dates`. "
+        "Nie planuj żadnych zadań w dniach, których nie ma na liście `allowed_dates`.\n"
+        "- Suma `duration_min` wszystkich zadań zaplanowanych na ten sam dzień nie może przekraczać `max_minutes` "
+        "przypisanego do tej daty w `allowed_dates`."
+        if context.availability
+        else "- Brak zdefiniowanej dostępności tygodniowej (`max_minutes: null`) — wybieraj wyłącznie daty "
+        "z listy `allowed_dates` i rozłóż zadania równomiernie w przedziale [period_start, period_end]."
     )
 
     return (
@@ -193,9 +230,8 @@ def build_study_plan_prompt(context: StudyPlanPromptContext) -> str:
         "i należeć do tego samego `subject_id`.\n"
         "- `scheduled_date` musi mieć format `YYYY-MM-DD` i mieścić się w przedziale "
         f"[{context.period_start.isoformat()}, {context.period_end.isoformat()}].\n"
-        "- Jeśli przedmiot ma egzamin w `exams` przypadający w dniu `period_start` lub później, każde zadanie "
-        "z tego przedmiotu musi mieć `scheduled_date <= exam_date` (najpóźniej w dniu egzaminu). "
-        "Egzaminy wcześniejsze niż `period_start` pomiń.\n"
+        "- Jeśli przedmiot ma egzamin w `exams`, każde zadanie z tego przedmiotu musi mieć "
+        "`scheduled_date <= exam_date` (najpóźniej w dniu egzaminu).\n"
         "- `duration_min` musi być liczbą całkowitą z zakresu 1..1440.\n"
         f"{availability_rule}\n\n"
         "<student_data>\n"

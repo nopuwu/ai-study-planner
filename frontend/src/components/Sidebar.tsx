@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   Calendar,
   Clock,
+  ListTodo,
   HelpCircle,
   BarChart2,
   LogOut,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { User } from '../api/types';
 
-export type ActiveTab = 'pulpit' | 'przedmioty' | 'egzaminy' | 'dostepnosc';
+export type ActiveTab = 'pulpit' | 'przedmioty' | 'egzaminy' | 'dostepnosc' | 'plan';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -35,10 +36,10 @@ export function Sidebar({ activeTab, onSelectTab, user, onLogout }: SidebarProps
     { id: 'przedmioty' as ActiveTab, label: 'Przedmioty i materiały', icon: BookOpen },
     { id: 'egzaminy' as ActiveTab, label: 'Egzaminy', icon: Calendar },
     { id: 'dostepnosc' as ActiveTab, label: 'Dostępność czasowa', icon: Clock },
+    { id: 'plan' as ActiveTab, label: 'Plan nauki', icon: ListTodo },
   ];
 
   const comingSoonItems = [
-    { label: 'Plan nauki', icon: Calendar },
     { label: 'Quizy', icon: HelpCircle },
     { label: 'Postępy', icon: BarChart2 },
   ];
