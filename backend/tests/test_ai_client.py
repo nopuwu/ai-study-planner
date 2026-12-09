@@ -1,5 +1,6 @@
 """Testy klienta bez połączeń z dostawcą AI i bez prawdziwego klucza."""
 
+import json
 import unittest
 
 import httpx
@@ -109,6 +110,63 @@ class TestAIClient(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaises(ValueError):
             await self.make_client(handle).generate("  ")
+
+    async def test_response_format_forwarded_in_payload(self):
+        captured_payload = {}
+
+        def handle(request):
+            nonlocal captured_payload
+            captured_payload = json.loads(request.content.decode("utf-8"))
+            return httpx.Response(200, json={
+                "model": "mock-model",
+                "choices": [{"message": {"content": "{}"}}],
+            })
+
+        result = await self.make_client(handle).generate(
+            "Utwórz plan",
+            response_format={"type": "json_object"},
+        )
+        self.assertEqual(result.text, "{}")
+        self.assertEqual(captured_payload["response_format"], {"type": "json_object"})
+
+    async def test_empty_response_format_rejected(self):
+        def handle(_request):
+            self.fail("No HTTP call expected")
+
+        with self.assertRaises(ValueError):
+            await self.make_client(handle).generate("Test", response_format={})
+
+    async def test_invalid_usage_tokens_rejected(self):
+        for bad_usage in (
+            {"prompt_tokens": True},
+            {"prompt_tokens": -1},
+            {"completion_tokens": "10"},
+            "invalid",
+        ):
+            with self.subTest(bad_usage=bad_usage):
+                def handle(_request, usage_val=bad_usage):
+                    return httpx.Response(200, json={
+                        "model": "mock-model",
+                        "choices": [{"message": {"content": "OK"}}],
+                        "usage": usage_val,
+                    })
+
+                with self.assertRaises(AIClientError):
+                    await self.make_client(handle).generate("Test")
+
+    async def test_non_finite_retry_after_falls_back(self):
+        calls = 0
+
+        def handle(_request):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return httpx.Response(429, headers={"Retry-After": "nan"})
+            return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+        result = await self.make_client(handle).generate("Test")
+        self.assertEqual(result.text, "OK")
+        self.assertEqual(self.delays, [0.5])
 
 
 if __name__ == "__main__":

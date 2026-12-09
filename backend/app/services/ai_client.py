@@ -6,7 +6,9 @@ Rejestrowanie generowań oraz walidacja promptów należą do osobnych zadań.
 
 import asyncio
 from dataclasses import dataclass
-from typing import Awaitable, Callable
+import json
+import math
+from typing import Any, Awaitable, Callable
 
 import httpx
 
@@ -70,7 +72,12 @@ class AIClient:
             max_retries=settings.ai_max_retries,
         )
 
-    async def generate(self, prompt: str) -> AIResult:
+    async def generate(
+        self,
+        prompt: str,
+        *,
+        response_format: dict[str, Any] | None = None,
+    ) -> AIResult:
         """Generuje odpowiedź; maksymalnie max_retries+1 prób.
 
         Uwaga: ponowienie po timeout może oznaczać, że dostawca policzy
@@ -78,12 +85,21 @@ class AIClient:
         """
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("Prompt nie może być pusty")
+        if response_format is not None:
+            if not isinstance(response_format, dict) or not response_format:
+                raise ValueError("response_format musi być niepustym słownikiem")
+            try:
+                json.dumps(response_format)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("response_format musi być serializowalny do JSON") from exc
 
         url = f"{self._base_url}/chat/completions"
-        payload = {
+        payload: dict[str, Any] = {
             "model": self._model,
             "messages": [{"role": "user", "content": prompt}],
         }
+        if response_format is not None:
+            payload["response_format"] = response_format
         headers = {"Authorization": f"Bearer {self._api_key}"}
 
         async with httpx.AsyncClient(
@@ -119,13 +135,26 @@ class AIClient:
                     content = body["choices"][0]["message"]["content"]
                     if not isinstance(content, str) or not content.strip():
                         raise ValueError("Pusta odpowiedź")
-                    usage = body.get("usage") or {}
+                    usage = body.get("usage")
+                    if usage is None:
+                        usage = {}
+                    elif not isinstance(usage, dict):
+                        raise ValueError("Nieprawidłowy obiekt usage")
+
+                    raw_model = body.get("model")
+                    model_name = (
+                        raw_model.strip()
+                        if isinstance(raw_model, str) and raw_model.strip()
+                        else self._model
+                    )
                     return AIResult(
                         text=content,
-                        model=str(body.get("model") or self._model),
-                        prompt_tokens=usage.get("prompt_tokens"),
-                        completion_tokens=usage.get("completion_tokens"),
-                        total_tokens=usage.get("total_tokens"),
+                        model=model_name,
+                        prompt_tokens=self._parse_optional_token_count(usage.get("prompt_tokens")),
+                        completion_tokens=self._parse_optional_token_count(
+                            usage.get("completion_tokens")
+                        ),
+                        total_tokens=self._parse_optional_token_count(usage.get("total_tokens")),
                     )
                 except (KeyError, IndexError, TypeError, ValueError, AttributeError):
                     raise AIClientError("Nieprawidłowy format odpowiedzi API modelu") from None
@@ -133,11 +162,22 @@ class AIClient:
         raise AIClientError("Nieznany błąd klienta AI")
 
     @staticmethod
+    def _parse_optional_token_count(value: Any) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError("Nieprawidłowa liczba tokenów")
+        return value
+
+    @staticmethod
     def _retry_delay(response: httpx.Response, attempt: int) -> float:
         fallback = min(0.5 * (2**attempt), 8.0)
         if response.status_code != 429:
             return fallback
         try:
-            return min(max(float(response.headers.get("Retry-After", "")), 0.0), 8.0)
+            retry_after = float(response.headers.get("Retry-After", ""))
         except ValueError:
             return fallback
+        if not math.isfinite(retry_after):
+            return fallback
+        return min(max(retry_after, 0.0), 8.0)
