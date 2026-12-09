@@ -3,7 +3,7 @@ from datetime import datetime, date, time
 from decimal import Decimal
 from sqlalchemy import ForeignKey, String, Text, Integer, Float, Boolean, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.database import Base
@@ -92,6 +92,10 @@ class StudyPlan(Base):
     period_end: Mapped[date] = mapped_column()
     explanation: Mapped[Optional[str]] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(50), default="active")
+    tasks: Mapped[list["Task"]] = relationship(
+        back_populates="plan",
+        order_by="Task.scheduled_date, Task.id",
+    )
 
 class Task(Base):
     __tablename__ = "tasks"
@@ -106,6 +110,7 @@ class Task(Base):
     duration_min: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(50), default="planned")
     completed_at: Mapped[Optional[datetime]] = mapped_column()
+    plan: Mapped[Optional[StudyPlan]] = relationship(back_populates="tasks")
 
 class Quiz(Base):
     __tablename__ = "quizzes"

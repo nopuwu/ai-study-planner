@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from pydantic import ValidationError
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import StudyPlan, Task
@@ -324,6 +325,12 @@ async def save_study_plan(
     plan: GeneratedStudyPlan,
 ) -> tuple[StudyPlan, list[Task]]:
     """Zapisuje zwalidowany plan nauki oraz jego zadania w bazie danych."""
+    await session.execute(
+        update(StudyPlan)
+        .where(StudyPlan.user_id == user_id, StudyPlan.status == "active")
+        .values(status="archived")
+    )
+
     study_plan = StudyPlan(
         user_id=user_id,
         generation_id=generation_id,

@@ -4,7 +4,14 @@ from datetime import date, datetime, time, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 
 def _strip_non_empty(value: str, field_label: str) -> str:
@@ -82,6 +89,85 @@ class PlanAvailabilityInput(BaseModel):
         if self.start_time >= self.end_time:
             raise ValueError("start_time musi być wcześniejszy niż end_time.")
         return self
+
+
+class StudyPlanGenerateRequest(BaseModel):
+    """Parametry żądania generowania planu nauki."""
+
+    exam_ids: list[StrictInt] | None = Field(default=None, min_length=1)
+    period_start: date | None = None
+    period_end: date | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+    timezone_name: str = Field(
+        default="Europe/Warsaw",
+        description="Nazwa strefy czasowej IANA używana do wyznaczenia dat planu.",
+    )
+
+    @field_validator("exam_ids")
+    @classmethod
+    def validate_exam_ids(cls, value: list[StrictInt] | None) -> list[StrictInt] | None:
+        if value is None:
+            return None
+        if any(isinstance(exam_id, bool) or exam_id < 1 for exam_id in value):
+            raise ValueError("Identyfikatory egzaminów muszą być dodatnimi liczbami całkowitymi.")
+        if len(set(value)) != len(value):
+            raise ValueError("Lista exam_ids nie może zawierać duplikatów.")
+        return value
+
+    @field_validator("timezone_name", mode="before")
+    @classmethod
+    def validate_timezone_name(cls, value: str | None) -> str:
+        if value is None:
+            cleaned = "Europe/Warsaw"
+        elif isinstance(value, str):
+            cleaned = _strip_non_empty(value, "timezone_name")
+        else:
+            raise ValueError("timezone_name musi być tekstem.")
+        try:
+            ZoneInfo(cleaned)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"Nieznana strefa czasowa: {cleaned}") from exc
+        return cleaned
+
+    @field_validator("notes")
+    @classmethod
+    def normalize_notes(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class StudyPlanTaskResponse(BaseModel):
+    """Zadanie zapisane w ramach planu nauki."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    subject_id: int
+    plan_id: int | None
+    material_id: int | None
+    title: str
+    scheduled_date: date
+    duration_min: int
+    status: str
+    completed_at: datetime | None
+
+
+class StudyPlanResponse(BaseModel):
+    """Plan nauki wraz z zadaniami."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    generation_id: int | None
+    period_start: date
+    period_end: date
+    explanation: str | None
+    status: str
+    tasks: list[StudyPlanTaskResponse] = Field(default_factory=list)
 
 
 class StudyPlanPromptContext(BaseModel):

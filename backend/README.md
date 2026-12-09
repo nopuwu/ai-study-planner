@@ -66,3 +66,11 @@ backend/
 Aplikacja będzie dostępna pod adresem: `http://127.0.0.1:8000`  
 Interaktywna dokumentacja OpenAPI (Swagger UI): `http://127.0.0.1:8000/docs`
 
+## Plany nauki
+
+- `POST /api/plans/generate` generuje plan z wybranych egzaminów (`exam_ids`) lub wszystkich nadchodzących egzaminów użytkownika. Opcjonalne `period_start`, `period_end`, `notes` i `timezone_name` pozwalają doprecyzować zakres; domyślną strefą czasową jest `Europe/Warsaw`.
+- `GET /api/plans` zwraca plany zalogowanego użytkownika od najnowszego wraz z zadaniami.
+- `GET /api/plans/{plan_id}` zwraca szczegóły planu użytkownika wraz z zadaniami.
+
+Nowy plan archiwizuje wcześniejsze aktywne plany użytkownika dopiero po poprawnej walidacji odpowiedzi AI. Brak zdefiniowanej dostępności tygodniowej nie blokuje generowania.
+
