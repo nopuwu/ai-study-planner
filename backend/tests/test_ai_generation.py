@@ -5,6 +5,7 @@ import unittest
 from decimal import Decimal
 
 import httpx
+from pydantic import BaseModel
 
 from app.services.ai_client import (
     AIClient,
@@ -14,6 +15,7 @@ from app.services.ai_client import (
 from app.services.ai_generation import (
     estimate_cost,
     generate_and_record,
+    generate_validated_and_record,
 )
 
 
@@ -259,6 +261,127 @@ class TestAIGeneration(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.session.records[0].tokens_in, 10)
         self.assertEqual(self.session.records[0].tokens_out, 20)
+
+    # TEST 7: Walidator zwraca obiekt bez podwójnego parsowania i oznacza sukces
+
+    async def test_validated_generation_success(self):
+        client = FakeAIClient(
+            result=AIResult(
+                text='{"ok": true}',
+                model="mock-model",
+                prompt_tokens=20,
+                completion_tokens=10,
+                total_tokens=30,
+            )
+        )
+        validator_calls = []
+
+        def validator(raw_text):
+            validator_calls.append(raw_text)
+            return {"parsed": True}
+
+        kwargs = self.generation_kwargs()
+        generation_id, result, validated = await generate_validated_and_record(
+            self.session,
+            client,
+            validator=validator,
+            **kwargs,
+        )
+
+        record = self.session.records[0]
+        self.assertEqual(generation_id, 1)
+        self.assertEqual(result.text, '{"ok": true}')
+        self.assertEqual(validated, {"parsed": True})
+        self.assertEqual(validator_calls, ['{"ok": true}'])
+        self.assertEqual(record.status, "success")
+        self.assertIsNone(record.error_message)
+
+    # TEST 8: Błąd walidacji zapisuje status failed, tokeny/koszt i przycina komunikat
+
+    async def test_validated_generation_failure_preserves_usage_and_sanitizes_error(self):
+        client = FakeAIClient(
+            result=AIResult(
+                text="niepoprawny json",
+                model="mock-model",
+                prompt_tokens=1000,
+                completion_tokens=500,
+                total_tokens=1500,
+            )
+        )
+        long_error = "Błąd walidacji:\n\t" + ("x" * 700)
+
+        def failing_validator(_raw_text):
+            raise ValueError(long_error)
+
+        kwargs = self.generation_kwargs()
+        with self.assertRaises(ValueError):
+            await generate_validated_and_record(
+                self.session,
+                client,
+                validator=failing_validator,
+                input_rate=Decimal("0.10"),
+                output_rate=Decimal("0.20"),
+                **kwargs,
+            )
+
+        record = self.session.records[0]
+        self.assertEqual(record.status, "failed")
+        self.assertEqual(record.tokens_in, 1000)
+        self.assertEqual(record.tokens_out, 500)
+        self.assertEqual(record.cost_estimate, Decimal("0.000200"))
+        self.assertIsNotNone(record.finished_at)
+        self.assertLessEqual(len(record.error_message), 500)
+        self.assertNotIn("\n", record.error_message)
+        self.assertTrue(record.error_message.endswith("..."))
+
+    async def test_pydantic_validation_error_does_not_leak_input_value(self):
+        class SampleSchema(BaseModel):
+            count: int
+
+        client = FakeAIClient(
+            result=AIResult(
+                text='{"count": "SECRET_STUDENT_DATA"}',
+                model="mock-model",
+                prompt_tokens=10,
+                completion_tokens=10,
+                total_tokens=20,
+            )
+        )
+
+        with self.assertRaises(ValueError):
+            await generate_validated_and_record(
+                self.session,
+                client,
+                validator=SampleSchema.model_validate_json,
+                **self.generation_kwargs(),
+            )
+
+        record = self.session.records[0]
+        self.assertEqual(record.status, "failed")
+        self.assertNotIn("SECRET_STUDENT_DATA", record.error_message)
+
+    async def test_unexpected_cost_error_marks_generation_failed(self):
+        client = FakeAIClient(
+            result=AIResult(
+                text="OK",
+                model="x" * 150,
+                prompt_tokens=10,
+                completion_tokens=10,
+                total_tokens=20,
+            )
+        )
+
+        with self.assertRaises(TypeError):
+            await self.execute_generation(
+                client,
+                input_rate="bad-rate",
+                output_rate=Decimal("0.20"),
+            )
+
+        record = self.session.records[0]
+        self.assertEqual(record.status, "failed")
+        self.assertEqual(len(record.ai_model), 100)
+        self.assertEqual(record.error_message, "Nieoczekiwany błąd generowania AI")
 
 
 if __name__ == "__main__":
