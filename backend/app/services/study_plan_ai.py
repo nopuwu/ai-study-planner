@@ -4,7 +4,6 @@ from collections import defaultdict
 from datetime import date, time, timedelta
 from decimal import Decimal
 import json
-import re
 from typing import Any
 
 from pydantic import ValidationError
@@ -20,13 +19,9 @@ from app.schemas.study_plan import (
 )
 from app.services.ai_client import AIClient
 from app.services.ai_generation import generate_validated_and_record
+from app.services.ai_json import format_pydantic_errors, parse_json_object
 
 STUDY_PLAN_PROMPT_VERSION = "study_plan_v2"
-
-_MARKDOWN_FENCE_RE = re.compile(
-    r"^```(?:json)?\s*\n?(.*?)\n?```$",
-    re.DOTALL | re.IGNORECASE,
-)
 
 _WEEKDAY_NAMES = {
     0: "poniedziałek",
@@ -240,57 +235,18 @@ def build_study_plan_prompt(context: StudyPlanPromptContext) -> str:
     )
 
 
-def _extract_json_text(raw_text: str) -> str:
-    if not isinstance(raw_text, str):
-        raise StudyPlanValidationError("Odpowiedź modelu AI musi być tekstem.")
-
-    cleaned = raw_text.strip()
-    if not cleaned:
-        raise StudyPlanValidationError("Odpowiedź modelu AI jest pusta.")
-
-    fence_match = _MARKDOWN_FENCE_RE.match(cleaned)
-    if fence_match:
-        cleaned = fence_match.group(1).strip()
-        if not cleaned:
-            raise StudyPlanValidationError("Odpowiedź modelu AI zawiera pusty blok JSON.")
-
-    return cleaned
-
-
-def _format_pydantic_errors(exc: ValidationError) -> str:
-    parts: list[str] = []
-    for err in exc.errors()[:3]:
-        loc = ".".join(str(segment) for segment in err.get("loc", ())) or "root"
-        msg = err.get("msg", "niepoprawna wartość")
-        parts.append(f"{loc}: {msg}")
-    summary = "; ".join(parts)
-    if exc.error_count() > 3:
-        summary += f" (+{exc.error_count() - 3} więcej)"
-    return summary
-
-
 def parse_and_validate_study_plan(
     raw_text: str,
     context: StudyPlanPromptContext,
 ) -> GeneratedStudyPlan:
     """Parsuje odpowiedź JSON z modelu AI oraz sprawdza schemat i spójność z kontekstem."""
-    json_text = _extract_json_text(raw_text)
-
-    try:
-        payload = json.loads(json_text)
-    except json.JSONDecodeError as exc:
-        raise StudyPlanValidationError(
-            f"Odpowiedź modelu AI nie jest poprawnym JSON-em (linia {exc.lineno}, kolumna {exc.colno})."
-        ) from None
-
-    if not isinstance(payload, dict):
-        raise StudyPlanValidationError("Odpowiedź modelu AI musi być obiektem JSON.")
+    payload = parse_json_object(raw_text, StudyPlanValidationError)
 
     try:
         plan = GeneratedStudyPlan.model_validate(payload)
     except ValidationError as exc:
         raise StudyPlanValidationError(
-            f"Odpowiedź AI nie spełnia schematu planu: {_format_pydantic_errors(exc)}"
+            f"Odpowiedź AI nie spełnia schematu planu: {format_pydantic_errors(exc)}"
         ) from None
 
     subject_ids = {subject.id for subject in context.subjects}
