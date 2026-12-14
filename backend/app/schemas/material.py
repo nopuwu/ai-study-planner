@@ -27,6 +27,7 @@ class MaterialResponse(BaseModel):
     type: str
     url_or_path: str
     est_minutes: Optional[int]
+    has_extracted_text: bool = False
 
     class Config:
         from_attributes = True

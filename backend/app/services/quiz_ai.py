@@ -37,7 +37,7 @@ def build_quiz_input_snapshot(context: QuizPromptContext) -> dict[str, Any]:
 
 def build_quiz_prompt(context: QuizPromptContext) -> str:
     """Buduje prompt nakazujący zwrot quizu z opcjami i wyjaśnieniami wyłącznie jako JSON."""
-    has_material_metadata = any(
+    has_material_metadata = bool(context.materials) or any(
         value is not None
         for value in (
             context.material_id,
@@ -49,7 +49,16 @@ def build_quiz_prompt(context: QuizPromptContext) -> str:
     )
 
     material_payload: dict[str, Any] | None = None
-    if has_material_metadata:
+    if any(
+        value is not None
+        for value in (
+            context.material_id,
+            context.material_title,
+            context.material_type,
+            context.material_url_or_path,
+            context.material_content,
+        )
+    ):
         material_payload = {
             "id": context.material_id,
             "title": context.material_title,
@@ -58,6 +67,18 @@ def build_quiz_prompt(context: QuizPromptContext) -> str:
             "content": context.material_content,
         }
 
+    materials_payload = [m.model_dump(mode="json") for m in context.materials]
+    if not materials_payload and material_payload is not None and context.material_title is not None:
+        materials_payload = [
+            {
+                "id": context.material_id,
+                "title": context.material_title,
+                "type": context.material_type,
+                "url_or_path": context.material_url_or_path,
+                "has_extracted_text": bool(context.material_content),
+            }
+        ]
+
     quiz_data = {
         "subject": {
             "id": context.subject_id,
@@ -65,6 +86,7 @@ def build_quiz_prompt(context: QuizPromptContext) -> str:
             "description": context.subject_description,
         },
         "material": material_payload,
+        "materials": materials_payload,
         "question_count": context.question_count,
         "difficulty": context.difficulty,
         "difficulty_label": _DIFFICULTY_LABELS[context.difficulty],

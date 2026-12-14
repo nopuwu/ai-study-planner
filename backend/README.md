@@ -74,3 +74,9 @@ Interaktywna dokumentacja OpenAPI (Swagger UI): `http://127.0.0.1:8000/docs`
 
 Nowy plan archiwizuje wcześniejsze aktywne plany użytkownika dopiero po poprawnej walidacji odpowiedzi AI. Brak zdefiniowanej dostępności tygodniowej nie blokuje generowania.
 
+## Quizy
+
+- `POST /api/quizzes/generate` generuje quiz dla przedmiotu (`subject_id`) na podstawie opcjonalnego materiału z bazy (`material_id`), wklejonego tekstu (`source_text`) lub samych metadanych przedmiotu.
+- `GET /api/quizzes` zwraca quizy zalogowanego użytkownika (z opcjonalnym filtrem `subject_id`).
+- `GET /api/quizzes/{quiz_id}` zwraca quiz wraz z pytaniami (bez `correct_option` i `explanation` przed rozwiązaniem podejścia).
+

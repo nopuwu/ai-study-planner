@@ -1,10 +1,19 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.models import User, Subject, Material
 from app.schemas.material import MaterialCreate, MaterialUpdate, MaterialResponse
 from app.api.dependencies import get_db, get_current_user
+from app.services.material_files import (
+    MaterialFileError,
+    delete_uploaded_file,
+    extract_and_save_material_file,
+    resolve_material_title,
+)
 
 router = APIRouter(
     prefix="/subjects/{subject_id}/materials",
@@ -43,6 +52,56 @@ async def create_material(
     db.add(material)
     await db.commit()
     await db.refresh(material)
+    return material
+
+
+@router.post(
+    "/upload",
+    response_model=MaterialResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_material(
+    subject_id: int,
+    file: UploadFile = File(...),
+    title: Optional[str] = Form(default=None, max_length=255),
+    est_minutes: Optional[int] = Form(default=None, ge=1),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Wgraj plik materiału (.pdf, .txt, .md) z automatyczną ekstrakcją tekstu."""
+    await _get_owned_subject(subject_id, db, current_user)
+
+    try:
+        material_type, relative_path, extracted_text = await extract_and_save_material_file(
+            file,
+            subject_id=subject_id,
+            upload_dir=settings.upload_dir,
+            max_bytes=settings.max_upload_size_bytes,
+            max_chars=settings.max_extracted_text_chars,
+        )
+    except MaterialFileError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        ) from None
+
+    material = Material(
+        subject_id=subject_id,
+        uploaded_by=current_user.id,
+        title=resolve_material_title(title, file.filename),
+        type=material_type,
+        url_or_path=relative_path,
+        est_minutes=est_minutes,
+        extracted_text=extracted_text,
+    )
+    db.add(material)
+    try:
+        await db.commit()
+        await db.refresh(material)
+    except Exception:
+        delete_uploaded_file(relative_path, upload_dir=settings.upload_dir)
+        raise
+
     return material
 
 
@@ -122,5 +181,7 @@ async def delete_material(
     if not material:
         raise HTTPException(status_code=404, detail="Materiał nie znaleziony.")
 
+    material_path = material.url_or_path
     await db.delete(material)
     await db.commit()
+    delete_uploaded_file(material_path, upload_dir=settings.upload_dir)

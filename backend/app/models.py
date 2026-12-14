@@ -46,6 +46,11 @@ class Material(Base):
     type: Mapped[str] = mapped_column(String(50))
     url_or_path: Mapped[str] = mapped_column(Text)
     est_minutes: Mapped[Optional[int]] = mapped_column(Integer)
+    extracted_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    @property
+    def has_extracted_text(self) -> bool:
+        return bool(self.extracted_text and self.extracted_text.strip())
 
 class Exam(Base):
     __tablename__ = "exams"
@@ -122,6 +127,10 @@ class Quiz(Base):
     generation_id: Mapped[Optional[int]] = mapped_column(ForeignKey("ai_generations.id", ondelete="SET NULL"))
     title: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    questions: Mapped[list["QuizQuestion"]] = relationship(
+        back_populates="quiz",
+        order_by="QuizQuestion.position",
+    )
 
 class QuizQuestion(Base):
     __tablename__ = "quiz_questions"
@@ -133,6 +142,7 @@ class QuizQuestion(Base):
     options: Mapped[dict] = mapped_column(JSONB)
     correct_option: Mapped[str] = mapped_column(String(255))
     explanation: Mapped[Optional[str]] = mapped_column(Text)
+    quiz: Mapped[Optional[Quiz]] = relationship(back_populates="questions")
 
 class QuizAttempt(Base):
     __tablename__ = "quiz_attempts"
