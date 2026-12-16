@@ -153,6 +153,9 @@ class QuizAttempt(Base):
     score: Mapped[Optional[float]] = mapped_column(Float)
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[Optional[datetime]] = mapped_column()
+    answers: Mapped[list["QuizAnswer"]] = relationship(
+        order_by="QuizAnswer.question_id",
+    )
 
 class QuizAnswer(Base):
     __tablename__ = "quiz_answers"

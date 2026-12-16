@@ -17,6 +17,11 @@ import type {
   StudyPlanGenerateRequest,
   StudyPlanTask,
   TaskStatus,
+  Quiz,
+  QuizGenerateRequest,
+  QuizAnswerSubmission,
+  QuizAttempt,
+  QuizAttemptSummary,
 } from './types';
 
 // Użytkownik
@@ -153,4 +158,30 @@ export function updateTaskStatus(taskId: number, status: TaskStatus): Promise<St
     method: 'PATCH',
     body: JSON.stringify({ status }),
   });
+}
+
+// Quizy
+export function getQuizzes(): Promise<Quiz[]> {
+  return apiFetch<Quiz[]>('/quizzes');
+}
+
+export function generateQuiz(data: QuizGenerateRequest): Promise<Quiz> {
+  return apiFetch<Quiz>('/quizzes/generate', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function submitQuizAttempt(
+  quizId: number,
+  answers: QuizAnswerSubmission[],
+): Promise<QuizAttempt> {
+  return apiFetch<QuizAttempt>(`/quizzes/${quizId}/attempts`, {
+    method: 'POST',
+    body: JSON.stringify({ answers }),
+  });
+}
+
+export function getQuizAttempts(quizId: number): Promise<QuizAttemptSummary[]> {
+  return apiFetch<QuizAttemptSummary[]>(`/quizzes/${quizId}/attempts`);
 }

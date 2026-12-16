@@ -228,3 +228,64 @@ class QuizResponse(BaseModel):
     title: str
     created_at: datetime
     questions: list[QuizQuestionResponse] = Field(default_factory=list)
+
+
+class QuizAnswerSubmission(BaseModel):
+    """Odpowiedź użytkownika na jedno pytanie quizu."""
+
+    question_id: StrictInt = Field(..., ge=1)
+    chosen_option: str = Field(..., min_length=1, max_length=255)
+
+    @field_validator("chosen_option")
+    @classmethod
+    def normalize_chosen_option(cls, v: str) -> str:
+        cleaned = v.strip().upper()
+        if cleaned not in QUIZ_OPTION_KEYS:
+            raise ValueError("Pole chosen_option musi wskazywać jeden z kluczy A, B, C, D.")
+        return cleaned
+
+
+class QuizAttemptSubmitRequest(BaseModel):
+    """Komplet odpowiedzi przesyłany po rozwiązaniu quizu."""
+
+    answers: list[QuizAnswerSubmission] = Field(..., min_length=1, max_length=50)
+
+    @model_validator(mode="after")
+    def validate_unique_questions(self) -> "QuizAttemptSubmitRequest":
+        seen: set[int] = set()
+        for answer in self.answers:
+            if answer.question_id in seen:
+                raise ValueError(f"Pytanie {answer.question_id} ma więcej niż jedną odpowiedź.")
+            seen.add(answer.question_id)
+        return self
+
+
+class QuizAnswerResultResponse(BaseModel):
+    """Wynik pojedynczego pytania po rozwiązaniu (z poprawną odpowiedzią i wyjaśnieniem)."""
+
+    question_id: int
+    position: int
+    question_text: str
+    options: dict[str, str]
+    chosen_option: str
+    correct_option: str
+    is_correct: bool
+    explanation: Optional[str]
+
+
+class QuizAttemptSummaryResponse(BaseModel):
+    """Podsumowanie podejścia do quizu."""
+
+    id: int
+    quiz_id: int
+    score: float
+    correct_count: int
+    total_questions: int
+    started_at: datetime
+    finished_at: Optional[datetime]
+
+
+class QuizAttemptResponse(QuizAttemptSummaryResponse):
+    """Podejście do quizu wraz z wynikami poszczególnych pytań."""
+
+    answers: list[QuizAnswerResultResponse] = Field(default_factory=list)

@@ -7,8 +7,11 @@ from sqlalchemy.orm import selectinload
 
 from app.api.dependencies import get_ai_client, get_current_user, get_db
 from app.core.config import settings
-from app.models import Material, Quiz, Subject, User
+from app.models import Material, Quiz, QuizAttempt, Subject, User
 from app.schemas.quiz import (
+    QuizAttemptResponse,
+    QuizAttemptSubmitRequest,
+    QuizAttemptSummaryResponse,
     QuizGenerateRequest,
     QuizMaterialMetadata,
     QuizPromptContext,
@@ -17,6 +20,12 @@ from app.schemas.quiz import (
 )
 from app.services.ai_client import AIClient, AIClientError
 from app.services.quiz_ai import QuizValidationError, generate_quiz
+from app.services.quiz_attempts import (
+    QuizAttemptError,
+    build_attempt_response,
+    build_attempt_summary,
+    submit_attempt,
+)
 
 router = APIRouter(prefix="/quizzes", tags=["Quizy"])
 
@@ -198,3 +207,96 @@ async def get_quiz(
             detail="Quiz nie został znaleziony.",
         )
     return quiz
+
+
+async def _get_owned_quiz(db: AsyncSession, quiz_id: int, user_id: int) -> Quiz:
+    result = await db.execute(
+        select(Quiz)
+        .options(selectinload(Quiz.questions))
+        .where(
+            Quiz.id == quiz_id,
+            Quiz.created_by == user_id,
+        )
+    )
+    quiz = result.scalars().first()
+    if quiz is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Quiz nie został znaleziony.",
+        )
+    return quiz
+
+
+@router.post(
+    "/{quiz_id}/attempts",
+    response_model=QuizAttemptResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_quiz_attempt(
+    quiz_id: int,
+    body: QuizAttemptSubmitRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> QuizAttemptResponse:
+    """Zapisuje rozwiązanie quizu; poprawność i wynik liczy serwer."""
+    quiz = await _get_owned_quiz(db, quiz_id, current_user.id)
+    try:
+        attempt = await submit_attempt(
+            db,
+            quiz=quiz,
+            user_id=current_user.id,
+            answers=body.answers,
+        )
+    except QuizAttemptError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from None
+    return build_attempt_response(attempt, quiz)
+
+
+@router.get("/{quiz_id}/attempts", response_model=list[QuizAttemptSummaryResponse])
+async def list_quiz_attempts(
+    quiz_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[QuizAttemptSummaryResponse]:
+    """Zwraca podejścia zalogowanego użytkownika do quizu (od najnowszego)."""
+    quiz = await _get_owned_quiz(db, quiz_id, current_user.id)
+    result = await db.execute(
+        select(QuizAttempt)
+        .options(selectinload(QuizAttempt.answers))
+        .where(
+            QuizAttempt.quiz_id == quiz.id,
+            QuizAttempt.user_id == current_user.id,
+        )
+        .order_by(QuizAttempt.id.desc())
+    )
+    return [build_attempt_summary(a, quiz) for a in result.scalars().all()]
+
+
+@router.get("/{quiz_id}/attempts/{attempt_id}", response_model=QuizAttemptResponse)
+async def get_quiz_attempt(
+    quiz_id: int,
+    attempt_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> QuizAttemptResponse:
+    """Zwraca podejście wraz z poprawnymi odpowiedziami i wyjaśnieniami."""
+    quiz = await _get_owned_quiz(db, quiz_id, current_user.id)
+    result = await db.execute(
+        select(QuizAttempt)
+        .options(selectinload(QuizAttempt.answers))
+        .where(
+            QuizAttempt.id == attempt_id,
+            QuizAttempt.quiz_id == quiz.id,
+            QuizAttempt.user_id == current_user.id,
+        )
+    )
+    attempt = result.scalars().first()
+    if attempt is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Podejście do quizu nie zostało znalezione.",
+        )
+    return build_attempt_response(attempt, quiz)
