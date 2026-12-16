@@ -79,4 +79,7 @@ Nowy plan archiwizuje wcześniejsze aktywne plany użytkownika dopiero po popraw
 - `POST /api/quizzes/generate` generuje quiz dla przedmiotu (`subject_id`) na podstawie opcjonalnego materiału z bazy (`material_id`), wklejonego tekstu (`source_text`) lub samych metadanych przedmiotu.
 - `GET /api/quizzes` zwraca quizy zalogowanego użytkownika (z opcjonalnym filtrem `subject_id`).
 - `GET /api/quizzes/{quiz_id}` zwraca quiz wraz z pytaniami (bez `correct_option` i `explanation` przed rozwiązaniem podejścia).
+- `POST /api/quizzes/{quiz_id}/attempts` zapisuje podejście i odpowiedzi użytkownika; poprawność i wynik procentowy liczy serwer, a odpowiedź zwraca `correct_option` i `explanation`.
+- `GET /api/quizzes/{quiz_id}/attempts` zwraca listę podejść zalogowanego użytkownika do quizu (od najnowszego).
+- `GET /api/quizzes/{quiz_id}/attempts/{attempt_id}` zwraca szczegóły podejścia wraz z poprawnymi odpowiedziami i wyjaśnieniami.
 
