@@ -255,6 +255,12 @@ class TestQuizAttemptsAPI(unittest.IsolatedAsyncioTestCase):
         response = await self.submit([(201, "Z"), (202, "B"), (203, "C")])
         self.assertEqual(response.status_code, 422)
 
+    async def test_duplicate_question_id_returns_422_and_saves_nothing(self):
+        response = await self.submit([(201, "A"), (201, "B"), (202, "B")])
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.db.added, [])
+        self.assertEqual(self.db.commits, 0)
+
     async def test_list_and_get_attempts(self):
         await self.submit([(201, "A"), (202, "B"), (203, "C")])
         await self.submit([(201, "B"), (202, "B"), (203, "A")])
@@ -269,7 +275,10 @@ class TestQuizAttemptsAPI(unittest.IsolatedAsyncioTestCase):
 
         detail = await self.client.get("/api/quizzes/100/attempts/500")
         self.assertEqual(detail.status_code, 200)
-        self.assertTrue(all(a["is_correct"] for a in detail.json()["answers"]))
+        detail_answers = detail.json()["answers"]
+        self.assertTrue(all(a["is_correct"] for a in detail_answers))
+        self.assertEqual(detail_answers[0]["correct_option"], "A")
+        self.assertEqual(detail_answers[0]["explanation"], "(sin x)' = cos x.")
 
         missing = await self.client.get("/api/quizzes/100/attempts/999")
         self.assertEqual(missing.status_code, 404)

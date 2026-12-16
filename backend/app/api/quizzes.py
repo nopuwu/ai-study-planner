@@ -192,21 +192,7 @@ async def get_quiz(
     current_user: User = Depends(get_current_user),
 ) -> Quiz:
     """Zwraca quiz wraz z pytaniami (bez poprawnych odpowiedzi przed rozwiązaniem)."""
-    result = await db.execute(
-        select(Quiz)
-        .options(selectinload(Quiz.questions))
-        .where(
-            Quiz.id == quiz_id,
-            Quiz.created_by == current_user.id,
-        )
-    )
-    quiz = result.scalars().first()
-    if quiz is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Quiz nie został znaleziony.",
-        )
-    return quiz
+    return await _get_owned_quiz(db, quiz_id, current_user.id)
 
 
 async def _get_owned_quiz(db: AsyncSession, quiz_id: int, user_id: int) -> Quiz:

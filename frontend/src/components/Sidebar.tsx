@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { User } from '../api/types';
 
-export type ActiveTab = 'pulpit' | 'przedmioty' | 'egzaminy' | 'dostepnosc' | 'plan' | 'quizy';
+export type ActiveTab = 'pulpit' | 'przedmioty' | 'egzaminy' | 'dostepnosc' | 'plan';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -37,10 +37,10 @@ export function Sidebar({ activeTab, onSelectTab, user, onLogout }: SidebarProps
     { id: 'egzaminy' as ActiveTab, label: 'Egzaminy', icon: Calendar },
     { id: 'dostepnosc' as ActiveTab, label: 'Dostępność czasowa', icon: Clock },
     { id: 'plan' as ActiveTab, label: 'Plan nauki', icon: ListTodo },
-    { id: 'quizy' as ActiveTab, label: 'Quizy (test)', icon: HelpCircle },
   ];
 
   const comingSoonItems = [
+    { label: 'Quizy', icon: HelpCircle },
     { label: 'Postępy', icon: BarChart2 },
   ];
 

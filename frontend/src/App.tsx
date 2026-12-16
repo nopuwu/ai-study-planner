@@ -13,7 +13,6 @@ import { SubjectsView } from './views/SubjectsView';
 import { ExamsView } from './views/ExamsView';
 import { AvailabilityView } from './views/AvailabilityView';
 import { PlanView } from './views/PlanView';
-import { QuizView } from './views/QuizView';
 import { SubjectModal } from './components/forms/SubjectModal';
 import { ExamModal } from './components/forms/ExamModal';
 import { AvailabilityModal } from './components/forms/AvailabilityModal';
@@ -426,7 +425,6 @@ function MainPanel({ onLogout }: { onLogout: () => void }) {
             {activeTab === 'egzaminy' && <ExamsView />}
             {activeTab === 'dostepnosc' && <AvailabilityView />}
             {activeTab === 'plan' && <PlanView />}
-            {activeTab === 'quizy' && <QuizView />}
           </div>
         </main>
       </div>
