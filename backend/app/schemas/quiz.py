@@ -1,8 +1,9 @@
 """Schematy Pydantic dla kontekstu promptu i walidacji odpowiedzi quizu."""
 
+from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 QUIZ_OPTION_KEYS = ("A", "B", "C", "D")
 QUIZ_OPTION_KEY_SET = frozenset(QUIZ_OPTION_KEYS)
@@ -26,6 +27,16 @@ def _normalize_for_uniqueness(value: str) -> str:
     return " ".join(value.split()).casefold()
 
 
+class QuizMaterialMetadata(BaseModel):
+    """Metadane materiału przekazywanego do promptu i snapshotu generowania quizu."""
+
+    id: int = Field(..., ge=1)
+    title: str = Field(..., min_length=1, max_length=255)
+    type: str = Field(..., min_length=1, max_length=50)
+    url_or_path: Optional[str] = Field(default=None, max_length=2000)
+    has_extracted_text: bool = False
+
+
 class QuizPromptContext(BaseModel):
     """Kontekst wejściowy do budowy promptu i walidacji wygenerowanego quizu."""
 
@@ -36,7 +47,8 @@ class QuizPromptContext(BaseModel):
     material_title: Optional[str] = Field(default=None, min_length=1, max_length=255)
     material_type: Optional[str] = Field(default=None, min_length=1, max_length=50)
     material_url_or_path: Optional[str] = Field(default=None, max_length=2000)
-    material_content: Optional[str] = Field(default=None, max_length=12000)
+    material_content: Optional[str] = Field(default=None, max_length=30000)
+    materials: list[QuizMaterialMetadata] = Field(default_factory=list)
     question_count: int = Field(default=5, ge=1, le=20)
     difficulty: Literal["easy", "medium", "hard"] = "medium"
     notes: Optional[str] = Field(default=None, max_length=2000)
@@ -163,3 +175,56 @@ class GeneratedQuiz(BaseModel):
                 raise ValueError(f"Pytanie #{idx} powiela treść wcześniejszego pytania.")
             seen.add(normalized)
         return self
+
+
+class QuizGenerateRequest(BaseModel):
+    """Parametry żądania wygenerowania quizu z przedmiotu lub materiału."""
+
+    subject_id: StrictInt = Field(..., ge=1)
+    material_id: Optional[StrictInt] = Field(default=None, ge=1)
+    material_ids: Optional[list[StrictInt]] = Field(default=None, min_length=1)
+    source_text: Optional[str] = Field(default=None, max_length=12000)
+    question_count: StrictInt = Field(default=5, ge=1, le=20)
+    difficulty: Literal["easy", "medium", "hard"] = "medium"
+    notes: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("material_ids")
+    @classmethod
+    def validate_material_ids(cls, v: Optional[list[int]]) -> Optional[list[int]]:
+        if v is None:
+            return None
+        if any(item < 1 for item in v):
+            raise ValueError("Identyfikatory materiałów muszą być dodatnie.")
+        return list(dict.fromkeys(v))
+
+    @field_validator("source_text", "notes")
+    @classmethod
+    def normalize_optional_inputs(cls, v: Optional[str]) -> Optional[str]:
+        return _normalize_optional_text(v)
+
+
+class QuizQuestionResponse(BaseModel):
+    """Pytanie quizowe zwracane przez API (bez odpowiedzi i wyjaśnienia przed rozwiązaniem)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    quiz_id: int
+    position: int
+    question_text: str
+    options: dict[str, str]
+
+
+class QuizResponse(BaseModel):
+    """Quiz wraz z listą pytań zwracany przez API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    subject_id: int
+    material_id: Optional[int]
+    created_by: int
+    generation_id: Optional[int]
+    title: str
+    created_at: datetime
+    questions: list[QuizQuestionResponse] = Field(default_factory=list)

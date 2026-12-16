@@ -27,3 +27,4 @@ Thumbs.db
 # Dane lokalne
 *.sqlite3
 *.log
+backend/uploads/

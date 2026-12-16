@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     ai_max_retries: int = Field(default=2, ge=0, le=5)
     ai_input_price_usd_per_1m: Decimal | None = None
     ai_output_price_usd_per_1m: Decimal | None = None
+    upload_dir: str = str(BASE_DIR / "uploads")
+    max_upload_size_bytes: int = 10 * 1024 * 1024
+    max_extracted_text_chars: int = 25_000
 
     model_config = SettingsConfigDict(
         env_file=(BASE_DIR / ".env", ".env"),
