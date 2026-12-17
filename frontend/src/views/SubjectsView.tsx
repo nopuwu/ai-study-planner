@@ -11,7 +11,13 @@ import {
   ChevronUp,
   FolderOpen,
 } from 'lucide-react';
-import type { Subject, Material, SubjectCreate, MaterialCreate } from '../api/types';
+import type {
+  Subject,
+  Material,
+  SubjectCreate,
+  MaterialCreate,
+  MaterialUploadPayload,
+} from '../api/types';
 import {
   getSubjects,
   createSubject,
@@ -19,6 +25,7 @@ import {
   deleteSubject,
   getMaterials,
   createMaterial,
+  uploadSubjectMaterial,
   updateMaterial,
   deleteMaterial,
 } from '../api/endpoints';
@@ -142,6 +149,15 @@ export function SubjectsView() {
         [materialSubjectId]: [...(prev[materialSubjectId] || []), created],
       }));
     }
+  };
+
+  const handleUploadMaterial = async (payload: MaterialUploadPayload) => {
+    if (!materialSubjectId) return;
+    const uploaded = await uploadSubjectMaterial(materialSubjectId, payload);
+    setMaterialsBySubject((prev) => ({
+      ...prev,
+      [materialSubjectId]: [...(prev[materialSubjectId] || []), uploaded],
+    }));
   };
 
   const handleDeleteMaterial = async (subjectId: number, matId: number, title: string) => {
@@ -330,6 +346,11 @@ export function SubjectsView() {
                                   <span className="text-[11px] font-medium uppercase px-2 py-0.5 bg-gray-100 text-gray-600 rounded">
                                     {mat.type}
                                   </span>
+                                  {mat.has_extracted_text && (
+                                    <span className="text-[11px] font-medium px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full shrink-0">
+                                      Treść dostępna dla AI
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="flex items-center gap-3 text-xs text-gray-400 mt-0.5 truncate">
                                   <span className="truncate max-w-md">{mat.url_or_path}</span>
@@ -394,6 +415,7 @@ export function SubjectsView() {
         isOpen={materialModalOpen}
         onClose={() => setMaterialModalOpen(false)}
         onSubmit={handleSaveMaterial}
+        onUpload={handleUploadMaterial}
         initialData={editingMaterial}
         subjectName={currentSubjectForMaterial?.name}
       />

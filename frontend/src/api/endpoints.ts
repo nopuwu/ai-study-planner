@@ -7,6 +7,7 @@ import type {
   Material,
   MaterialCreate,
   MaterialUpdate,
+  MaterialUploadPayload,
   Exam,
   ExamCreate,
   ExamUpdate,
@@ -17,6 +18,11 @@ import type {
   StudyPlanGenerateRequest,
   StudyPlanTask,
   TaskStatus,
+  Quiz,
+  QuizGenerateRequest,
+  QuizAnswerSubmission,
+  QuizAttempt,
+  QuizAttemptSummary,
 } from './types';
 
 // Użytkownik
@@ -58,6 +64,25 @@ export function createMaterial(subjectId: number, data: MaterialCreate): Promise
   return apiFetch<Material>(`/subjects/${subjectId}/materials`, {
     method: 'POST',
     body: JSON.stringify(data),
+  });
+}
+
+export function uploadSubjectMaterial(
+  subjectId: number,
+  payload: MaterialUploadPayload
+): Promise<Material> {
+  const formData = new FormData();
+  formData.append('file', payload.file);
+  if (payload.title && payload.title.trim()) {
+    formData.append('title', payload.title.trim());
+  }
+  if (payload.est_minutes !== undefined && payload.est_minutes !== null) {
+    formData.append('est_minutes', String(payload.est_minutes));
+  }
+
+  return apiFetch<Material>(`/subjects/${subjectId}/materials/upload`, {
+    method: 'POST',
+    body: formData,
   });
 }
 
@@ -153,4 +178,39 @@ export function updateTaskStatus(taskId: number, status: TaskStatus): Promise<St
     method: 'PATCH',
     body: JSON.stringify({ status }),
   });
+}
+
+// Quizy i podejścia
+export function getQuizzes(subjectId?: number): Promise<Quiz[]> {
+  const query = subjectId !== undefined ? `?subject_id=${subjectId}` : '';
+  return apiFetch<Quiz[]>(`/quizzes${query}`);
+}
+
+export function getQuiz(quizId: number): Promise<Quiz> {
+  return apiFetch<Quiz>(`/quizzes/${quizId}`);
+}
+
+export function generateQuiz(data: QuizGenerateRequest): Promise<Quiz> {
+  return apiFetch<Quiz>('/quizzes/generate', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export function submitQuizAttempt(
+  quizId: number,
+  answers: QuizAnswerSubmission[]
+): Promise<QuizAttempt> {
+  return apiFetch<QuizAttempt>(`/quizzes/${quizId}/attempts`, {
+    method: 'POST',
+    body: JSON.stringify({ answers }),
+  });
+}
+
+export function getQuizAttempts(quizId: number): Promise<QuizAttemptSummary[]> {
+  return apiFetch<QuizAttemptSummary[]>(`/quizzes/${quizId}/attempts`);
+}
+
+export function getQuizAttempt(quizId: number, attemptId: number): Promise<QuizAttempt> {
+  return apiFetch<QuizAttempt>(`/quizzes/${quizId}/attempts/${attemptId}`);
 }

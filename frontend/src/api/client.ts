@@ -2,8 +2,9 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = localStorage.getItem('access_token');
+  const isFormData = options.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string>),
   };
 
@@ -23,7 +24,10 @@ export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): 
       window.dispatchEvent(new Event('auth:unauthorized'));
     }
     const errorData = await response.json().catch(() => ({}));
-    let errorMessage = `Błąd zapytania (${response.status})`;
+    let errorMessage =
+      response.status === 413
+        ? 'Plik przekracza maksymalny dozwolony rozmiar (10 MB).'
+        : `Błąd zapytania (${response.status})`;
     if (typeof errorData.detail === 'string') {
       errorMessage = errorData.detail;
     } else if (Array.isArray(errorData.detail) && errorData.detail.length > 0) {
