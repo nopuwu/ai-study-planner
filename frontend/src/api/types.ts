@@ -31,6 +31,7 @@ export interface Material {
   type: string;
   url_or_path: string;
   est_minutes: number | null;
+  has_extracted_text?: boolean;
 }
 
 export interface MaterialCreate {
@@ -44,6 +45,12 @@ export interface MaterialUpdate {
   title?: string;
   type?: string;
   url_or_path?: string;
+  est_minutes?: number | null;
+}
+
+export interface MaterialUploadPayload {
+  file: File;
+  title?: string;
   est_minutes?: number | null;
 }
 
@@ -123,4 +130,66 @@ export interface StudyPlanGenerateRequest {
 
 export interface TaskStatusUpdate {
   status: TaskStatus;
+}
+
+export type QuizOptionKey = 'A' | 'B' | 'C' | 'D';
+export type QuizDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface QuizQuestion {
+  id: number;
+  quiz_id: number;
+  position: number;
+  question_text: string;
+  options: Record<string, string>;
+}
+
+export interface Quiz {
+  id: number;
+  subject_id: number;
+  material_id: number | null;
+  created_by: number;
+  generation_id: number | null;
+  title: string;
+  created_at: string;
+  questions: QuizQuestion[];
+}
+
+export interface QuizGenerateRequest {
+  subject_id: number;
+  material_id?: number;
+  material_ids?: number[];
+  source_text?: string;
+  question_count?: number;
+  difficulty?: QuizDifficulty;
+  notes?: string;
+}
+
+export interface QuizAnswerSubmission {
+  question_id: number;
+  chosen_option: QuizOptionKey;
+}
+
+export interface QuizAnswerResult {
+  question_id: number;
+  position: number;
+  question_text: string;
+  options: Record<string, string>;
+  chosen_option: string;
+  correct_option: string;
+  is_correct: boolean;
+  explanation: string | null;
+}
+
+export interface QuizAttemptSummary {
+  id: number;
+  quiz_id: number;
+  score: number;
+  correct_count: number;
+  total_questions: number;
+  started_at: string;
+  finished_at: string | null;
+}
+
+export interface QuizAttempt extends QuizAttemptSummary {
+  answers: QuizAnswerResult[];
 }
